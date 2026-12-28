@@ -14,9 +14,11 @@ export async function fetchBookings(): Promise<Booking[]> {
     .order('created_at', { ascending: false });
 
   if (error) {
+    console.log('fetchBookings error:', error.message, error.code);
     throw new Error(error.message || 'Failed to load bookings.');
   }
-
+  
+  console.log('fetchBookings rows:', data?.length ?? 0);
   return (data ?? []) as Booking[];
 }
 

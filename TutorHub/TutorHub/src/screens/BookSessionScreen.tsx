@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Alert,
   KeyboardAvoidingView,
@@ -10,9 +10,13 @@ import {
   View,
 } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { FormField } from '../components/FormField';
-import { STARTER_SESSIONS } from '../data/sessions';
-import { RootStackParamList } from '../navigation/types';
+import { FormField } from '@/components/FormField';
+import { StatusView } from '@/components/StatusView';
+import { useBookSession } from '@/hooks/useBookSession';
+import { useBookings } from '@/hooks/useBookings';
+import { useSessions } from '@/hooks/useSessions';
+import { RootStackParamList } from '@/navigation/types';
+import { hasConflict } from '@/utils/scheduleConflict';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'BookSession'>;
 
@@ -24,11 +28,34 @@ type FormErrors = {
 const STUDENT_ID_REGEX = /^\d{10}$/;
 
 export function BookSessionScreen({ route, navigation }: Props) {
-  const session = STARTER_SESSIONS.find((s) => s.id === route.params.sessionId);
+  const { sessionId } = route.params;
+
+  const { data: sessions = [], isLoading: sessionsLoading } = useSessions();
+  const { data: bookings = [] } = useBookings();
+  const { bookSession } = useBookSession();
+
+  const session = useMemo(
+    () => sessions.find((s) => s.id === sessionId),
+    [sessions, sessionId],
+  );
 
   const [studentId, setStudentId] = useState('');
   const [topic, setTopic] = useState('');
   const [errors, setErrors] = useState<FormErrors>({});
+
+  const alreadyBooked = useMemo(
+    () => bookings.some((b) => b.session_id === sessionId),
+    [bookings, sessionId],
+  );
+
+  const conflict = useMemo(
+    () => (session ? hasConflict(session, bookings, sessions) : false),
+    [session, bookings, sessions],
+  );
+
+  const noSeats = session ? session.seats <= 0 : false;
+  const submitBlocked =
+    bookSession.isPending || alreadyBooked || conflict || noSeats;
 
   function validate(): FormErrors {
     const nextErrors: FormErrors = {};
@@ -45,6 +72,10 @@ export function BookSessionScreen({ route, navigation }: Props) {
   }
 
   function handleSubmit() {
+    if (!session || submitBlocked) {
+      return;
+    }
+
     const nextErrors = validate();
     setErrors(nextErrors);
 
@@ -52,11 +83,39 @@ export function BookSessionScreen({ route, navigation }: Props) {
       return;
     }
 
-    Alert.alert(
-      'Booking confirmed (local preview)',
-      `${session?.subject ?? 'Session'} booked for Student ID ${studentId.trim()}.`,
-      [{ text: 'OK', onPress: () => navigation.goBack() }],
+    const trimmedId = studentId.trim();
+    const trimmedTopic = topic.trim();
+
+    bookSession.mutate(
+      {
+        sessionId: session.id,
+        studentId: trimmedId,
+        topic: trimmedTopic,
+      },
+      {
+        onSuccess: () => {
+          Alert.alert(
+            'Booking confirmed',
+            `${session.subject} booked for Student ID ${trimmedId}.`,
+            [{ text: 'OK', onPress: () => navigation.goBack() }],
+          );
+        },
+        onError: (err) => {
+          Alert.alert(
+            'Could not save booking',
+            err instanceof Error ? err.message : 'Please try again.',
+          );
+        },
+      },
     );
+  }
+
+  if (sessionsLoading && !session) {
+    return <StatusView mode="loading" message="Loading session..." />;
+  }
+
+  if (!session) {
+    return <StatusView mode="empty" message="Session not found." />;
   }
 
   return (
@@ -69,13 +128,19 @@ export function BookSessionScreen({ route, navigation }: Props) {
         contentContainerStyle={styles.container}
         keyboardShouldPersistTaps="handled"
       >
-        <Text style={styles.heading}>
-          {session ? `Book ${session.subject}` : 'Book Session'}
+        <Text style={styles.heading}>Book {session.subject}</Text>
+        <Text style={styles.meta}>
+          {session.day} · {session.start_time}–{session.end_time} · {session.room}
         </Text>
-        {session ? (
-          <Text style={styles.meta}>
-            {session.day} · {session.start_time}–{session.end_time} · {session.room}
+
+        {alreadyBooked ? (
+          <Text style={styles.notice}>You already have a booking for this session.</Text>
+        ) : conflict ? (
+          <Text style={styles.notice}>
+            This overlaps with another session already in your bookings.
           </Text>
+        ) : noSeats ? (
+          <Text style={styles.notice}>No seats remaining for this session.</Text>
         ) : null}
 
         <FormField
@@ -110,9 +175,16 @@ export function BookSessionScreen({ route, navigation }: Props) {
         <View style={styles.actions}>
           <Pressable
             onPress={handleSubmit}
-            style={({ pressed }) => [styles.submitBtn, pressed && styles.pressed]}
+            disabled={submitBlocked}
+            style={({ pressed }) => [
+              styles.submitBtn,
+              submitBlocked && styles.disabledBtn,
+              pressed && !submitBlocked && styles.pressed,
+            ]}
           >
-            <Text style={styles.submitText}>Confirm booking</Text>
+            <Text style={styles.submitText}>
+              {bookSession.isPending ? 'Saving booking...' : 'Confirm booking'}
+            </Text>
           </Pressable>
 
           <Pressable
@@ -147,6 +219,14 @@ const styles = StyleSheet.create({
     color: '#475569',
     marginTop: -10,
   },
+  notice: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#B45309',
+    backgroundColor: '#FEF3C7',
+    padding: 12,
+    borderRadius: 10,
+  },
   actions: {
     marginTop: 8,
     gap: 10,
@@ -156,6 +236,9 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     borderRadius: 12,
     alignItems: 'center',
+  },
+  disabledBtn: {
+    opacity: 0.5,
   },
   submitText: {
     color: '#FFFFFF',
