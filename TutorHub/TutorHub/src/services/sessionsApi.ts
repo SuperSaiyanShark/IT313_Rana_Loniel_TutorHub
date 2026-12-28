@@ -8,6 +8,7 @@ export async function fetchSessions(): Promise<TutorSession[]> {
     .order('id', { ascending: true });
 
   if (error) {
+    console.log('fetchSessions error:', error.message, error.code);
     throw new Error(error.message || 'Failed to load sessions.');
   }
 

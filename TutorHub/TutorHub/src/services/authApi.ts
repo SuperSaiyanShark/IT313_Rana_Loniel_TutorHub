@@ -7,6 +7,7 @@ export async function signInWithEmail(email: string, password: string): Promise<
   });
 
   if (error) {
+    console.log(error.message)
     throw new Error('Invalid email or password. Please try again.');
   }
 }
@@ -18,7 +19,9 @@ export async function signUpWithEmail(email: string, password: string): Promise<
   });
 
   if (error) {
+    console.log(error.message)
     throw new Error('Could not create account. Check your email and try again.');
+    
   }
 }
 
