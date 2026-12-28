@@ -23,7 +23,13 @@ type SessionsNavProp = NativeStackNavigationProp<RootStackParamList>;
 
 export function SessionsScreen() {
   const navigation = useNavigation<SessionsNavProp>();
-  const { sessions, loading, error, refetch } = useSessions();
+  const {
+    data: sessions = [],
+    isLoading,
+    isError,
+    isRefetching,
+    refetch,
+  } = useSessions();
 
   const query = useFilterStore((state) => state.query);
   const category = useFilterStore((state) => state.category);
@@ -45,6 +51,10 @@ export function SessionsScreen() {
     [navigation],
   );
 
+  const handleRefresh = useCallback(() => {
+    void refetch();
+  }, [refetch]);
+
   const renderItem = useCallback(
     ({ item }: { item: TutorSession }) => (
       <SessionCard session={item} booked={false} onPress={handlePressSession} />
@@ -52,12 +62,18 @@ export function SessionsScreen() {
     [handlePressSession],
   );
 
-  if (loading && sessions.length === 0) {
+  if (isLoading && sessions.length === 0) {
     return <StatusView mode="loading" message="Loading sessions..." />;
   }
 
-  if (error && sessions.length === 0) {
-    return <StatusView mode="error" message={error} onRetry={refetch} />;
+  if (isError && sessions.length === 0) {
+    return (
+      <StatusView
+        mode="error"
+        message="Could not load tutoring sessions. Check your connection."
+        onRetry={handleRefresh}
+      />
+    );
   }
 
   return (
@@ -100,8 +116,8 @@ export function SessionsScreen() {
         data={filteredSessions}
         keyExtractor={(item) => String(item.id)}
         renderItem={renderItem}
-        refreshing={loading}
-        onRefresh={refetch}
+        refreshing={isRefetching}
+        onRefresh={handleRefresh}
         contentContainerStyle={styles.listContent}
         ItemSeparatorComponent={() => <View style={styles.separator} />}
         ListHeaderComponent={
