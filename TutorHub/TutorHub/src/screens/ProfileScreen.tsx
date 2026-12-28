@@ -19,7 +19,8 @@ type PermissionState = 'idle' | 'granted' | 'denied' | 'blocked';
 export function ProfileScreen() {
   const { session } = useAuth();
   const { data: bookings = [] } = useBookings();
-  const photoUri = useProfileStore((s) => s.photoUri);
+  const userId = session?.user.id ?? '';
+  const photoUri = useProfileStore((s) => (userId ? s.photosByUser[userId] ?? null : null));
   const setPhotoUri = useProfileStore((s) => s.setPhotoUri);
 
   const [cameraStatus, setCameraStatus] = useState<PermissionState>('idle');
@@ -53,7 +54,9 @@ export function ProfileScreen() {
     });
 
     if (result.canceled) return;
-    setPhotoUri(result.assets[0].uri);
+    if (userId) {
+    setPhotoUri(userId, result.assets[0].uri);
+}
   }
 
   async function handleTakePhoto() {
@@ -76,7 +79,9 @@ export function ProfileScreen() {
     });
 
     if (result.canceled) return;
-    setPhotoUri(result.assets[0].uri);
+    if (userId) {
+    setPhotoUri(userId, result.assets[0].uri);
+    }
   }
 
   async function handleLogOut() {

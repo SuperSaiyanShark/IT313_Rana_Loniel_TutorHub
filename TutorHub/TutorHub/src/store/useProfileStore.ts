@@ -1,17 +1,26 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 type ProfileState = {
-  photoUri: string | null;
-  setPhotoUri: (uri: string | null) => void;
+  photosByUser: Record<string, string>;
+  setPhotoUri: (userId: string, uri: string | null) => void;
 };
 
 export const useProfileStore = create<ProfileState>()(
   persist(
     (set) => ({
-      photoUri: null,
-      setPhotoUri: (photoUri) => set({ photoUri }),
+      photosByUser: {},
+      setPhotoUri: (userId, uri) =>
+        set((state) => {
+          const next = { ...state.photosByUser };
+          if (uri) {
+            next[userId] = uri;
+          } else {
+            delete next[userId];
+          }
+          return { photosByUser: next };
+        }),
     }),
     {
       name: 'tutorhub:profile:v1',
